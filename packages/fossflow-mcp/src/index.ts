@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { Relay } from './relay.js';
+import { fetchImage, loadCatalog, matchLogos } from './logos.js';
 
 const port = Number(process.env.FOSSFLOW_MCP_PORT || 3333);
 const appUrl = process.env.FOSSFLOW_APP_URL || 'http://localhost:3000';
@@ -67,7 +68,7 @@ server.registerTool(
   'add_items',
   {
     description:
-      'Places items on the grid in one batch. icon accepts an icon id, an exact name, or a search phrase (best match is used). One item per tile.',
+      'Places items on the grid in one batch. icon accepts an icon id, an exact name, or a search phrase (best match is used). To use a logo that is not in the icon list, call import_logo first. One item per tile.',
     inputSchema: {
       items: z
         .array(
@@ -105,6 +106,55 @@ server.registerTool(
     }
   },
   forward('connect_items')
+);
+
+server.registerTool(
+  'import_logo',
+  {
+    description:
+      'Adds a brand or product logo to the editor, like the Import Icons button, then returns the icon id to use in add_items. The logo is looked up by name in the public Homarr dashboard-icons and selfh.st catalogs, or downloaded from an https url you give (SVG, PNG, WebP or JPEG, 600 KB max). view "iso" treats it as an isometric 3D icon, "flat" (default) keeps the logo flat, as for logos and UI elements.',
+    inputSchema: {
+      name: z.string().min(1).max(80),
+      view: z.enum(['iso', 'flat']).optional(),
+      url: z.string().url().optional()
+    }
+  },
+  async ({ name, view, url }) => {
+    try {
+      const mode = view === 'iso' ? 'iso' : 'flat';
+      let dataUrl: string;
+      let slug: string;
+      let label = name;
+      let source = 'url';
+      let others: string[] = [];
+      if (url) {
+        dataUrl = await fetchImage(url);
+        slug = `url-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      } else {
+        const matches = matchLogos(await loadCatalog(), name);
+        if (!matches.length) {
+          throw new Error(
+            `No logo matches "${name}" in the catalogs. Give a url to its SVG or PNG instead.`
+          );
+        }
+        const best = matches[0];
+        dataUrl = await fetchImage(best.url, true);
+        slug = `${best.source}-${best.slug}`;
+        label = best.name;
+        source = best.source;
+        others = matches.slice(1).map((m) => m.name);
+      }
+      const result: any = await relay.call('import_icon', {
+        id: `imported-${slug}-${mode}`,
+        name: mode === 'flat' ? `${label} (flat)` : label,
+        dataUrl,
+        isometric: mode === 'iso'
+      });
+      return text({ ...result, view: mode, source, otherMatches: others });
+    } catch (e) {
+      return fail(e);
+    }
+  }
 );
 
 server.registerTool(

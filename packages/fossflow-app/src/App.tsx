@@ -436,7 +436,6 @@ function EditorPage() {
   const bridgeModel = currentModel || diagramData;
   useMcpBridge({
     getModel: () => bridgeModel as any,
-    prepareIcons: iconPackManager.ensureSaasIcons,
     applyModel: (model) => {
       const next = { ...model, fitToScreen: true } as any;
       setCurrentModel(next);
@@ -818,7 +817,6 @@ function EditorPage() {
             onToggleLazyLoading: iconPackManager.toggleLazyLoading,
             packInfo: Object.values(iconPackManager.packInfo),
             enabledPacks: iconPackManager.enabledPacks,
-            onSearch: iconPackManager.onSearch,
             onTogglePack: (packName: string, enabled: boolean) => {
               iconPackManager.togglePack(packName as any, enabled);
             }

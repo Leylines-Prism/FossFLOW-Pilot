@@ -40,25 +40,13 @@ const readConnection = (): Connection | null => {
 interface Options {
   getModel: () => ModelLike;
   applyModel: (model: ModelLike) => void;
-  // Makes the icons that match a search term available (large packs only list
-  // what is searched for) and returns them.
-  prepareIcons?: (term: string) => Promise<any[]>;
 }
 
-const iconTerms = (tool: string, args: any): string[] => {
-  if (tool === 'search_icons') return args?.query ? [String(args.query)] : [];
-  if (tool === 'add_items') return (args?.items || []).map((i: any) => i?.icon).filter(Boolean);
-  if (tool === 'update_items') return (args?.updates || []).map((i: any) => i?.icon).filter(Boolean);
-  return [];
-};
-
-export const useMcpBridge = ({ getModel, applyModel, prepareIcons }: Options) => {
+export const useMcpBridge = ({ getModel, applyModel }: Options) => {
   const getRef = useRef(getModel);
   const applyRef = useRef(applyModel);
   getRef.current = getModel;
   applyRef.current = applyModel;
-  const prepareRef = useRef(prepareIcons);
-  prepareRef.current = prepareIcons;
 
   useEffect(() => {
     const conn = readConnection();
@@ -71,7 +59,7 @@ export const useMcpBridge = ({ getModel, applyModel, prepareIcons }: Options) =>
     let stopped = false;
     let delay = 1000;
 
-    const handle = async (tool: string, args: any): Promise<unknown> => {
+    const handle = (tool: string, args: any): unknown => {
       if (tool === 'undo' || tool === 'redo') {
         const from = tool === 'undo' ? undoStack : redoStack;
         const to = tool === 'undo' ? redoStack : undoStack;
@@ -81,16 +69,7 @@ export const useMcpBridge = ({ getModel, applyModel, prepareIcons }: Options) =>
         applyRef.current(target);
         return { done: true, undoDepth: undoStack.length, redoDepth: redoStack.length };
       }
-      let before = getRef.current();
-      if (prepareRef.current) {
-        const extra: any[] = [];
-        for (const term of iconTerms(tool, args)) {
-          extra.push(...(await prepareRef.current(term)));
-        }
-        const known = new Set(before.icons.map((i: any) => i.id));
-        const fresh = extra.filter((i) => !known.has(i.id));
-        if (fresh.length) before = { ...before, icons: [...before.icons, ...fresh] };
-      }
+      const before = getRef.current();
       const out = runTool(before, tool, args);
       if (out.mutates) {
         undoStack.push(before);
@@ -109,7 +88,7 @@ export const useMcpBridge = ({ getModel, applyModel, prepareIcons }: Options) =>
       ws.onopen = () => {
         delay = 1000;
       };
-      ws.onmessage = async (ev) => {
+      ws.onmessage = (ev) => {
         let msg: any;
         try {
           msg = JSON.parse(String(ev.data));
@@ -117,7 +96,7 @@ export const useMcpBridge = ({ getModel, applyModel, prepareIcons }: Options) =>
           return;
         }
         try {
-          const result = await handle(msg.tool, msg.args);
+          const result = handle(msg.tool, msg.args);
           ws?.send(JSON.stringify({ id: msg.id, ok: true, result }));
         } catch (e: any) {
           ws?.send(

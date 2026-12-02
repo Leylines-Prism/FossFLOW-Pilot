@@ -27,9 +27,15 @@ Ask the client to call `connection_info`, then open the URL it returns (it conta
 
 ## Tools
 
-`connection_info`, `get_state`, `search_icons`, `add_items`, `connect_items`, `add_rectangles`, `add_text`, `move_items`, `update_items`, `delete_elements`, `auto_layout`, `clear_diagram`, `undo`, `redo`, `export_diagram`. Batch tools take lists, so a whole diagram is a handful of calls. Items can be referenced by id or by exact name.
+`connection_info`, `get_state`, `search_icons`, `add_items`, `connect_items`, `import_logo`, `add_rectangles`, `add_text`, `move_items`, `update_items`, `delete_elements`, `auto_layout`, `clear_diagram`, `undo`, `redo`, `export_diagram`. Batch tools take lists, so a whole diagram is a handful of calls. Items can be referenced by id or by exact name.
 
-Icons come from the packs enabled in the app (core Isoflow by default). Enable a pack in the app settings to make its icons searchable.
+Icons come from the packs enabled in the app (core Isoflow by default).
+
+### Logos
+
+`import_logo` adds a brand or product logo the way the editor's Import Icons button does, then returns the icon id to use in `add_items`. Ask the agent, for example, "add the Synology logo, flat" or "import this logo in iso view". `view` is `flat` (default: the logo lies flat on its tile, as for logos and UI elements) or `iso` (treated as an isometric 3D icon).
+
+The logo is looked up by name in two public catalogs, [Homarr dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) and [selfh.st/icons](https://selfh.st/icons) (CC BY 4.0, credit selfh.st), or downloaded from an https `url` you give (SVG, PNG, WebP or JPEG, 600 KB max, public hosts only). Nothing is stored in the repository, and logos remain the property of their owners. `FOSSFLOW_HOMARR_CDN` and `FOSSFLOW_SELFHST_CDN` point to other mirrors.
 
 ## Tests
 

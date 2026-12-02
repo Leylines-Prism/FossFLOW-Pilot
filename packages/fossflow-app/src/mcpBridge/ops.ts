@@ -441,6 +441,32 @@ const autoLayout: Tool = (model, args) => {
   return { model: next, result: { laidOut: ids.length } };
 };
 
+// Adds an image to the icon list the way the Import Icons button does: as an
+// "imported" icon that travels with the diagram. Re-importing the same id
+// replaces the image.
+const importIcon: Tool = (model, args) => {
+  const next = clone(model);
+  const dataUrl = String(need(args.dataUrl, 'dataUrl is required'));
+  if (!/^data:image\/(svg\+xml|png|webp|jpeg|gif);base64,/.test(dataUrl)) {
+    throw new OpError('The icon must be an SVG, PNG, WebP, JPEG or GIF data url.');
+  }
+  const id = String(need(args.id, 'id is required'));
+  const icon = {
+    id,
+    name: String(need(args.name, 'name is required')).slice(0, 100),
+    url: dataUrl,
+    collection: 'imported',
+    isIsometric: !!args.isometric
+  };
+  const at = next.icons.findIndex((i) => i.id === id);
+  if (at >= 0) next.icons[at] = icon;
+  else next.icons.push(icon);
+  return {
+    model: next,
+    result: { id: icon.id, name: icon.name, isometric: icon.isIsometric, replaced: at >= 0 }
+  };
+};
+
 const clearDiagram: Tool = (model) => {
   const next = clone(model);
   const view = getView(next);
@@ -475,6 +501,7 @@ export const TOOLS: Record<string, { run: Tool; mutates: boolean }> = {
   update_items: { run: updateItems, mutates: true },
   delete_elements: { run: deleteElements, mutates: true },
   auto_layout: { run: autoLayout, mutates: true },
+  import_icon: { run: importIcon, mutates: true },
   clear_diagram: { run: clearDiagram, mutates: true }
 };
 

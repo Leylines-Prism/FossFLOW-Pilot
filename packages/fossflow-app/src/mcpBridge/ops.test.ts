@@ -60,3 +60,16 @@ test('search needs every word to match', () => {
   assert.equal(r.icons[0].id, 'aws-s3');
   assert.equal((run(base(), 'search_icons', { query: 'storage banana' }).result as any).icons.length, 0);
 });
+
+test('import_icon adds a usable imported icon and replaces by id', () => {
+  const url = 'data:image/svg+xml;base64,PHN2Zy8+';
+  let m = run(base(), 'import_icon', { id: 'imported-x-flat', name: 'Acme (flat)', dataUrl: url, isometric: false }).model;
+  assert.equal(m.icons.at(-1).collection, 'imported');
+  assert.equal(m.icons.at(-1).isIsometric, false);
+  m = run(m, 'import_icon', { id: 'imported-x-flat', name: 'Acme (flat)', dataUrl: url, isometric: true }).model;
+  assert.equal(m.icons.filter((i) => i.id === 'imported-x-flat').length, 1);
+  assert.equal(m.icons.at(-1).isIsometric, true);
+  m = run(m, 'add_items', { items: [{ name: 'a', icon: 'Acme (flat)', x: 0, y: 0 }] }).model;
+  assert.equal(m.items[0].icon, 'imported-x-flat');
+  assert.throws(() => run(base(), 'import_icon', { id: 'i', name: 'n', dataUrl: 'javascript:alert(1)' }), /data url/);
+});

@@ -21,8 +21,7 @@
     "docker:build": "docker build -t fossflow:local .",
     "docker:run": "docker compose -f compose.dev.yml up",
     "update-version": "node scripts/update-version.js",
-    "semantic-release": "semantic-release",
-    "build:saas-pack": "node scripts/build-saas-pack.mjs"
+    "semantic-release": "semantic-release"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",
