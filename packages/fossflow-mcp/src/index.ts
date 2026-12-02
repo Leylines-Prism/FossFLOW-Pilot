@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { Relay } from './relay.js';
+
+const port = Number(process.env.FOSSFLOW_MCP_PORT || 3333);
+const appUrl = process.env.FOSSFLOW_APP_URL || 'http://localhost:3000';
+const relay = new Relay({ port, token: process.env.FOSSFLOW_MCP_TOKEN });
+const boundPort = await relay.listen();
+
+const connectUrl = `${appUrl.replace(/\/$/, '')}/?mcpPort=${boundPort}&mcpToken=${relay.token}`;
+// stdout belongs to the MCP protocol, so everything human goes to stderr.
+console.error(`FossFLOW MCP relay on 127.0.0.1:${boundPort}`);
+console.error(`Open this URL to connect a tab: ${connectUrl}`);
+
+const server = new McpServer({ name: 'fossflow-pilot', version: '0.1.0' });
+
+const text = (v: unknown) => ({
+  content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }]
+});
+const fail = (e: unknown) => ({
+  isError: true,
+  content: [{ type: 'text' as const, text: (e as Error).message }]
+});
+const forward = (tool: string) => async (args: unknown) => {
+  try {
+    return text(await relay.call(tool, args));
+  } catch (e) {
+    return fail(e);
+  }
+};
+
+const xy = { x: z.number().int(), y: z.number().int() };
+
+server.registerTool(
+  'connection_info',
+  {
+    description:
+      'Tells whether a FossFLOW tab is connected and gives the URL to open to connect one.',
+    inputSchema: {}
+  },
+  async () => text({ connected: relay.connected, url: connectUrl })
+);
+
+server.registerTool(
+  'get_state',
+  {
+    description:
+      'Lists everything on the canvas: items with id, name, icon and tile, connectors, rectangles and texts. The isometric grid uses integer tiles; x grows to the right-down, y to the left-down.',
+    inputSchema: {}
+  },
+  forward('get_state')
+);
+
+server.registerTool(
+  'search_icons',
+  {
+    description:
+      'Fuzzy search in the loaded icon catalog by name and synonyms. Every word of the query must match. Returns icon ids to use in add_items.',
+    inputSchema: { query: z.string(), limit: z.number().int().min(1).max(50).optional() }
+  },
+  forward('search_icons')
+);
+
+server.registerTool(
+  'add_items',
+  {
+    description:
+      'Places items on the grid in one batch. icon accepts an icon id, an exact name, or a search phrase (best match is used). One item per tile.',
+    inputSchema: {
+      items: z
+        .array(
+          z.object({
+            name: z.string().max(100),
+            icon: z.string(),
+            description: z.string().max(1000).optional(),
+            ...xy
+          })
+        )
+        .min(1)
+    }
+  },
+  forward('add_items')
+);
+
+server.registerTool(
+  'connect_items',
+  {
+    description:
+      'Connects pairs of placed items, given by id or exact name, in one batch.',
+    inputSchema: {
+      connectors: z
+        .array(
+          z.object({
+            from: z.string(),
+            to: z.string(),
+            label: z.string().max(1000).optional(),
+            style: z.enum(['SOLID', 'DOTTED', 'DASHED']).optional(),
+            color: z.string().optional(),
+            arrow: z.boolean().optional()
+          })
+        )
+        .min(1)
+    }
+  },
+  forward('connect_items')
+);
+
+server.registerTool(
+  'add_rectangles',
+  {
+    description: 'Draws colored zones between two tiles (corners included).',
+    inputSchema: {
+      rectangles: z
+        .array(
+          z.object({
+            x1: z.number().int(),
+            y1: z.number().int(),
+            x2: z.number().int(),
+            y2: z.number().int(),
+            color: z.string().optional()
+          })
+        )
+        .min(1)
+    }
+  },
+  forward('add_rectangles')
+);
+
+server.registerTool(
+  'add_text',
+  {
+    description: 'Places free text labels on tiles.',
+    inputSchema: {
+      texts: z
+        .array(z.object({ text: z.string().max(100), fontSize: z.number().optional(), ...xy }))
+        .min(1)
+    }
+  },
+  forward('add_text')
+);
+
+server.registerTool(
+  'move_items',
+  {
+    description: 'Moves items (id or exact name) to new tiles.',
+    inputSchema: { moves: z.array(z.object({ id: z.string(), ...xy })).min(1) }
+  },
+  forward('move_items')
+);
+
+server.registerTool(
+  'update_items',
+  {
+    description: 'Renames items or changes their description or icon.',
+    inputSchema: {
+      updates: z
+        .array(
+          z.object({
+            id: z.string(),
+            name: z.string().max(100).optional(),
+            description: z.string().max(1000).optional(),
+            icon: z.string().optional()
+          })
+        )
+        .min(1)
+    }
+  },
+  forward('update_items')
+);
+
+server.registerTool(
+  'delete_elements',
+  {
+    description:
+      'Deletes items, connectors, rectangles or texts by id. Deleting an item also deletes its connectors.',
+    inputSchema: { ids: z.array(z.string()).min(1) }
+  },
+  forward('delete_elements')
+);
+
+server.registerTool(
+  'auto_layout',
+  {
+    description:
+      'Rearranges items in layers following the connectors. Rectangles and texts are not moved, so place them after laying out.',
+    inputSchema: {
+      direction: z.enum(['vertical', 'horizontal']).optional(),
+      spacing: z.number().int().min(2).max(10).optional()
+    }
+  },
+  forward('auto_layout')
+);
+
+server.registerTool(
+  'clear_diagram',
+  { description: 'Removes everything from the canvas (undoable).', inputSchema: {} },
+  forward('clear_diagram')
+);
+
+server.registerTool(
+  'undo',
+  { description: 'Undoes the last change made through this bridge.', inputSchema: {} },
+  forward('undo')
+);
+
+server.registerTool(
+  'redo',
+  { description: 'Redoes the last undone change.', inputSchema: {} },
+  forward('redo')
+);
+
+server.registerTool(
+  'export_diagram',
+  {
+    description: 'Returns the whole diagram as FossFLOW JSON (importable in the app).',
+    inputSchema: {}
+  },
+  forward('export_diagram')
+);
+
+await server.connect(new StdioServerTransport());

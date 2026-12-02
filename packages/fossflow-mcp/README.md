@@ -1,0 +1,36 @@
+# fossflow-mcp
+
+An MCP server that lets an AI client (Claude, or any MCP client) draw in a FossFLOW tab you have open, live, with undo and redo.
+
+## How it works
+
+```
+MCP client  --stdio-->  fossflow-mcp  --WebSocket (127.0.0.1, token)-->  FossFLOW tab
+```
+
+The tools run in the browser, on the diagram you are looking at, so manual edits and AI edits share the same canvas. The relay only listens on the loopback interface and refuses connections without the token. The bridge in the app is off unless the page is opened with a relay URL.
+
+## Use
+
+```bash
+npm install
+npm run build --workspace=packages/fossflow-mcp
+```
+
+Declare the server in your MCP client:
+
+```json
+{ "mcpServers": { "fossflow": { "command": "node", "args": ["packages/fossflow-mcp/dist/index.js"] } } }
+```
+
+Ask the client to call `connection_info`, then open the URL it returns (it contains the one-time port and token and is removed from the address bar once read). Environment variables: `FOSSFLOW_MCP_PORT` (default 3333), `FOSSFLOW_MCP_TOKEN` (default: random per start), `FOSSFLOW_APP_URL` (default `http://localhost:3000`).
+
+## Tools
+
+`connection_info`, `get_state`, `search_icons`, `add_items`, `connect_items`, `add_rectangles`, `add_text`, `move_items`, `update_items`, `delete_elements`, `auto_layout`, `clear_diagram`, `undo`, `redo`, `export_diagram`. Batch tools take lists, so a whole diagram is a handful of calls. Items can be referenced by id or by exact name.
+
+Icons come from the packs enabled in the app (core Isoflow by default). Enable a pack in the app settings to make its icons searchable.
+
+## Tests
+
+`npm test --workspace=packages/fossflow-mcp` and `npx tsx --test packages/fossflow-app/src/mcpBridge/ops.test.ts`.
