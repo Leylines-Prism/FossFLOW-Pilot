@@ -31,7 +31,7 @@ const PACK_METADATA: Record<IconPackName, string> = {
   gcp: 'Google Cloud Icons',
   azure: 'Azure Icons',
   kubernetes: 'Kubernetes Icons',
-  saas: 'SaaS and self-hosted logos'
+  saas: 'SaaS and self-hosted logos (Homarr, selfh.st)'
 };
 
 // Load preferences from localStorage
@@ -67,7 +67,18 @@ const DEFAULT_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icon
 // Slabs are drawn inside a 400x300 canvas; this makes them about as large as
 // the built-in Isoflow icons.
 const SLAB_SCALE = 0.85;
+// selfh.st icons (CC BY 4.0, https://selfh.st/icons) complete the Homarr catalog.
+const DEFAULT_SELFHST_CDN = 'https://cdn.jsdelivr.net/gh/selfhst/icons';
+const SELFHST_CDN_KEY = 'fossflow-selfhst-cdn';
 const ICON_CDN_KEY = 'fossflow-icon-cdn';
+
+const selfhstCdn = (): string => {
+  try {
+    return (localStorage.getItem(SELFHST_CDN_KEY) || DEFAULT_SELFHST_CDN).replace(/\/$/, '');
+  } catch {
+    return DEFAULT_SELFHST_CDN;
+  }
+};
 
 const iconCdn = (): string => {
   try {
@@ -112,9 +123,11 @@ const usedSaasIds = (): string[] => {
 
 const withStarters = (pack: { id: string; name: string; catalog: any[] }) => {
   const wanted = new Set([...STARTER_SLUGS.map((s) => `saas-${s}`), ...usedSaasIds()]);
-  return { ...pack, icons: pack.catalog.filter((i) => wanted.has(i.id)) };
+  return { ...pack, icons: pack.catalog.map((c) => c.icon).filter((i) => wanted.has(i.id)) };
 };
 
+// Catalog entries are { search, icon }: `search` is the text the query is
+// matched against (name plus tags).
 const searchTokens = (q: string): string[] =>
   q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
 
@@ -122,8 +135,8 @@ export const searchCatalog = (catalog: any[], query: string, limit = 40): any[] 
   const tokens = searchTokens(query);
   if (!tokens.length) return [];
   const scored: Array<[number, any]> = [];
-  for (const icon of catalog) {
-    const hay = searchTokens(icon.name).join(' ');
+  for (const { search, icon } of catalog) {
+    const hay = searchTokens(search).join(' ');
     let score = 0;
     for (const t of tokens) {
       if (hay === t) score += 20;
@@ -159,7 +172,7 @@ const loadSaasPack = async (): Promise<any> => {
     return withStarters({
       id: 'saas',
       name: data.name,
-      catalog: data.icons.map((i: any) => mk(i.id, i.name, i.file))
+      catalog: data.icons.map((i: any) => ({ search: i.name, icon: mk(i.id, i.name, i.file) }))
     });
   }
 
@@ -186,20 +199,42 @@ const loadSaasPack = async (): Promise<any> => {
   await new Promise<void>((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => resolve();
-    navigator.serviceWorker.controller!.postMessage({ type: 'saas-cdn', cdn }, [channel.port2]);
+    navigator.serviceWorker.controller!.postMessage(
+      { type: 'saas-cdn', cdn, selfhst: selfhstCdn() },
+      [channel.port2]
+    );
     setTimeout(resolve, 3000);
   });
-  const tree = await fetch(`${cdn}/tree.json`).then((r) => {
-    if (!r.ok) throw new Error(`Could not read the logo catalog (${r.status}).`);
-    return r.json();
-  });
+  const [tree, selfhst] = await Promise.all([
+    fetch(`${cdn}/tree.json`).then((r) => {
+      if (!r.ok) throw new Error(`Could not read the logo catalog (${r.status}).`);
+      return r.json();
+    }),
+    // The second catalog is optional: without it the first one still works.
+    fetch(`${selfhstCdn()}/index.json`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => [])
+  ]);
   const slugs: string[] = tree.svg.map((f: string) => f.replace(/\.svg$/, ''));
   const known = new Set(slugs);
-  const catalog = slugs
+  const catalog: Array<{ search: string; icon: any }> = slugs
     .filter((s) => !(/-(light|dark)$/.test(s) && known.has(s.replace(/-(light|dark)$/, ''))))
     .sort()
-    .map((s) => mk(`saas-${s}`, prettyName(s), `${s}.svg`));
-  return withStarters({ id: 'saas', name: 'SaaS and self-hosted logos', catalog });
+    .map((s) => {
+      const icon = mk(`saas-${s}`, prettyName(s), `${s}.svg`);
+      return { search: icon.name, icon };
+    });
+  // selfh.st logos that Homarr does not already have, searchable by tag too.
+  for (const e of selfhst as any[]) {
+    if (e.SVG !== 'Yes' || known.has(e.Reference)) continue;
+    const icon = mk(`saas-selfhst-${e.Reference}`, e.Name, `selfhst/${e.Reference}.svg`);
+    catalog.push({ search: `${e.Name} ${e.Tags || ''}`, icon });
+  }
+  return withStarters({
+    id: 'saas',
+    name: 'SaaS and self-hosted logos',
+    catalog
+  });
 };
 
 // Dynamic pack loader

@@ -7,9 +7,15 @@
 const SLAB_CACHE = 'fossflow-saas-slabs-v1';
 const SLAB_CONFIG = 'fossflow-saas-config';
 
-const readCdn = async () => {
+// Config: { cdn, selfhst } base URLs of the two logo catalogs.
+const readConfig = async () => {
   const hit = await (await caches.open(SLAB_CONFIG)).match('/__cdn');
-  return hit ? (await hit.text()).replace(/\/$/, '') : '';
+  if (!hit) return null;
+  try {
+    return JSON.parse(await hit.text());
+  } catch {
+    return null;
+  }
 };
 
 const toBase64 = (text) => {
@@ -36,23 +42,24 @@ self.addEventListener('message', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SLAB_CONFIG);
-      await cache.put('/__cdn', new Response(String(event.data.cdn)));
+      await cache.put('/__cdn', new Response(JSON.stringify({ cdn: event.data.cdn, selfhst: event.data.selfhst })));
       event.ports[0]?.postMessage('ok');
     })()
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  const match = new URL(event.request.url).pathname.match(/\/icon-packs\/saas\/([^/]+)\.svg$/);
+  const match = new URL(event.request.url).pathname.match(/\/icon-packs\/saas\/(selfhst\/)?([^/]+)\.svg$/);
   if (!match) return;
   event.respondWith(
     (async () => {
       const cache = await caches.open(SLAB_CACHE);
       const hit = await cache.match(event.request.url);
       if (hit) return hit;
-      const cdn = await readCdn();
+      const config = await readConfig();
+      const cdn = ((match[1] ? config?.selfhst : config?.cdn) || '').replace(/\/$/, '');
       if (!cdn) return new Response('Logo CDN not configured', { status: 503 });
-      const logo = await fetch(`${cdn}/svg/${decodeURIComponent(match[1])}.svg`);
+      const logo = await fetch(`${cdn}/svg/${decodeURIComponent(match[2])}.svg`);
       if (!logo.ok) return new Response('Logo not found', { status: 404 });
       const res = new Response(slab(await logo.text()), {
         headers: { 'Content-Type': 'image/svg+xml' }
