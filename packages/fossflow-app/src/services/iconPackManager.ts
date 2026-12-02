@@ -255,6 +255,13 @@ export const loadIconPack = async (packName: IconPackName): Promise<any> => {
   }
 };
 
+// Adds icons to a list without ever repeating an id.
+const mergeIcons = (list: any[], added: any[]): any[] => {
+  const seen = new Set(list.map((i) => i.id));
+  const fresh = added.filter((i) => !seen.has(i.id) && seen.add(i.id));
+  return fresh.length ? [...list, ...fresh] : list;
+};
+
 // React hook for managing icon packs
 export const useIconPackManager = (coreIcons: any[]) => {
   const [lazyLoadingEnabled, setLazyLoadingEnabled] = useState<boolean>(() =>
@@ -332,7 +339,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
       }));
 
       // Add icons to the loaded icons array
-      setLoadedIcons(prev => [...prev, ...flattenedIcons]);
+      setLoadedIcons(prev => mergeIcons(prev, flattenedIcons));
 
       return flattenedIcons;
     } catch (error) {
@@ -442,7 +449,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
     const fresh = hits.filter((i) => !saasShown.current.has(i.id));
     if (fresh.length) {
       fresh.forEach((i) => saasShown.current.set(i.id, i));
-      setLoadedIcons((prev) => [...prev, ...fresh]);
+      setLoadedIcons((prev) => mergeIcons(prev, fresh));
     }
     return hits;
   }, []);
