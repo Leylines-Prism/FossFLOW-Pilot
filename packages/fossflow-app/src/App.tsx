@@ -14,6 +14,7 @@ import { storageManager } from './services/storageService';
 import ChangeLanguage from './components/ChangeLanguage';
 import { allLocales } from 'fossflow';
 import { useIconPackManager, IconPackName } from './services/iconPackManager';
+import { useMcpBridge } from './mcpBridge/useMcpBridge';
 import './App.css';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 
@@ -430,6 +431,19 @@ function EditorPage() {
       setHasUnsavedChanges(true);
     }
   }, [isReadonlyUrl]);
+
+  // MCP bridge: stays off unless the page was opened with a relay connection.
+  const bridgeModel = currentModel || diagramData;
+  useMcpBridge({
+    getModel: () => bridgeModel as any,
+    applyModel: (model) => {
+      const next = { ...model, fitToScreen: true } as any;
+      setCurrentModel(next);
+      setDiagramData(next);
+      setFossflowKey((k) => k + 1);
+      if (!isReadonlyUrl) setHasUnsavedChanges(true);
+    }
+  });
 
   const exportDiagram = () => {
     // Use the most recent model data - prefer currentModel as it gets updated by handleModelUpdated
