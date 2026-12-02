@@ -1,3 +1,7 @@
+// Logo pack handler: answers icon-packs/saas/*.svg on demand from the CDN.
+// Registered first so it sees those requests before the cache-first handler.
+importScripts('icon-packs/slab-sw.js');
+
 const CACHE_NAME = 'fossflow-v1';
 
 // Get the base path from the service worker's location
@@ -25,6 +29,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if (event.request.url.includes('/icon-packs/saas/')) return;
   event.respondWith(
     caches.match(event.request)
       .then(response => {
