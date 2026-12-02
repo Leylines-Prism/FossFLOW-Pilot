@@ -35,7 +35,7 @@ Icons come from the packs enabled in the app (core Isoflow by default).
 
 `import_logo` adds a brand or product logo the way the editor's Import Icons button does, then returns the icon id to use in `add_items`. Ask the agent, for example, "add the Synology logo, flat" or "import this logo in iso view". `view` is `flat` (default: the logo lies flat on its tile, as for logos and UI elements) or `iso` (treated as an isometric 3D icon).
 
-The logo is looked up by name in two public catalogs, [Homarr dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) and [selfh.st/icons](https://selfh.st/icons) (CC BY 4.0, credit selfh.st), or downloaded from an https `url` you give (SVG, PNG, WebP or JPEG, 600 KB max, public hosts only). Nothing is stored in the repository, and logos remain the property of their owners. `FOSSFLOW_HOMARR_CDN` and `FOSSFLOW_SELFHST_CDN` point to other mirrors.
+The logo is looked up by name in two public catalogs, [Homarr dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) and [selfh.st/icons](https://selfh.st/icons) (CC BY 4.0, credit selfh.st), or downloaded from an https `url` you give (SVG, PNG, WebP or JPEG, 600 KB max, public hosts only). Nothing is stored in the repository, and logos remain the property of their owners. The catalogs only hold open source and self-hosted apps. For a cloud or SaaS product, the agent is told to search the web for the official logo and pass its image address as `url`; as a last resort, `domain` (for example `appsheet.com`) imports the site's icon at low resolution. `FOSSFLOW_HOMARR_CDN` and `FOSSFLOW_SELFHST_CDN` point to other mirrors.
 
 ## Tests
 

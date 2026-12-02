@@ -112,14 +112,18 @@ server.registerTool(
   'import_logo',
   {
     description:
-      'Adds a brand or product logo to the editor, like the Import Icons button, then returns the icon id to use in add_items. The logo is looked up by name in the public Homarr dashboard-icons and selfh.st catalogs, or downloaded from an https url you give (SVG, PNG, WebP or JPEG, 600 KB max). view "iso" treats it as an isometric 3D icon, "flat" (default) keeps the logo flat, as for logos and UI elements.',
+      'Adds a brand or product logo to the editor, like the Import Icons button, then returns the icon id to use in add_items. The logo is looked up by name in the public Homarr dashboard-icons and selfh.st catalogs, or downloaded from an https url you give (SVG, PNG, WebP or JPEG, 600 KB max). The catalogs only hold open source and self-hosted apps. For any cloud or SaaS product (or when no logo matches), search the web for its official logo, preferably an SVG from the vendor brand or press page, and pass that image address as url. Last resort when no image address can be found: pass the product website as domain to import its icon (low resolution). view "iso" treats it as an isometric 3D icon, "flat" (default) keeps the logo flat, as for logos and UI elements.',
     inputSchema: {
       name: z.string().min(1).max(80),
       view: z.enum(['iso', 'flat']).optional(),
-      url: z.string().url().optional()
+      url: z.string().url().optional(),
+      domain: z
+        .string()
+        .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i)
+        .optional()
     }
   },
-  async ({ name, view, url }) => {
+  async ({ name, view, url, domain }) => {
     try {
       const mode = view === 'iso' ? 'iso' : 'flat';
       let dataUrl: string;
@@ -127,14 +131,18 @@ server.registerTool(
       let label = name;
       let source = 'url';
       let others: string[] = [];
-      if (url) {
-        dataUrl = await fetchImage(url);
-        slug = `url-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      if (url || domain) {
+        dataUrl = await fetchImage(
+          url || `https://www.google.com/s2/favicons?domain=${domain}&sz=256`,
+          !url
+        );
+        slug = `${url ? 'url' : 'domain'}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+        source = url ? 'url' : 'favicon';
       } else {
         const matches = matchLogos(await loadCatalog(), name);
         if (!matches.length) {
           throw new Error(
-            `No logo matches "${name}" in the catalogs. Give a url to its SVG or PNG instead.`
+            `No logo matches "${name}" in the catalogs (they only hold open source and self-hosted apps). Search the web for its official logo and pass the image address as url, or pass its website as domain.`
           );
         }
         const best = matches[0];
