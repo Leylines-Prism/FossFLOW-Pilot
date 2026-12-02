@@ -23,3 +23,6 @@ stage/
 overlay/
 .claude
 .factory
+
+# Local icon sets (not redistributed), see packages/fossflow-app/scripts/build-local-icons.mjs
+packages/fossflow-app/public/local-icons/

@@ -9,11 +9,12 @@ import { ErrorBoundary } from 'react-error-boundary';
 import ErrorBoundaryFallbackUI from './components/ErrorBoundary';
 import {I18nextProvider} from 'react-i18next';
 import i18n from './i18n';
+import { loadLocalIcons } from './localIcons';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
-root.render(
+loadLocalIcons().then(() => root.render(
   <React.StrictMode>
     <I18nextProvider i18n={i18n}>
         <ErrorBoundary FallbackComponent={ErrorBoundaryFallbackUI}>
@@ -21,7 +22,7 @@ root.render(
         </ErrorBoundary>
     </I18nextProvider>
   </React.StrictMode>
-);
+));
 
 // If you want to start measuring performance in your app, pass a function
 // to log results (for example: reportWebVitals(console.log))

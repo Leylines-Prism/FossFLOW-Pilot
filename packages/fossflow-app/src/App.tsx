@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Isoflow } from 'fossflow';
-import { flattenCollections } from '@isoflow/isopacks/dist/utils';
-import isoflowIsopack from '@isoflow/isopacks/dist/isoflow';
+import { coreIcons } from './localIcons';
 import { useTranslation } from 'react-i18next';
 import {
   DiagramData,
@@ -17,9 +16,6 @@ import { useIconPackManager, IconPackName } from './services/iconPackManager';
 import { useMcpBridge } from './mcpBridge/useMcpBridge';
 import './App.css';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
-
-// Load core isoflow icons (always loaded)
-const coreIcons = flattenCollections([isoflowIsopack]);
 
 interface SavedDiagram {
   id: string;

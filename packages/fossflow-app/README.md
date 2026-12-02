@@ -160,3 +160,13 @@ FossFLOW is released under the Unlicense license, do what you want with it.
 Built with the [Isoflow](https://github.com/markmanx/isoflow) library.
 
 x0z.co
+
+## Local icon sets
+
+Image files (SVG, PNG, WebP, JPEG, up to 600 KB each) can be shown in the icon panel at every start without being part of the repository, for example icons you are allowed to use privately:
+
+```
+node packages/fossflow-app/scripts/build-local-icons.mjs <folder> [flat]
+```
+
+The script copies the images to `packages/fossflow-app/public/local-icons/` (ignored by git) and writes a manifest. Icons are isometric by default, pass `flat` for flat logos. Reload the app to see them.
