@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flattenCollections } from '@isoflow/isopacks/dist/utils';
 
 // Available icon packs (excluding core isoflow which is always loaded)
@@ -66,7 +66,7 @@ export const saveEnabledPacks = (packs: IconPackName[]): void => {
 const DEFAULT_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons';
 // Slabs are drawn inside a 400x300 canvas; this makes them about as large as
 // the built-in Isoflow icons.
-const SLAB_SCALE = 1.5;
+const SLAB_SCALE = 0.85;
 const ICON_CDN_KEY = 'fossflow-icon-cdn';
 
 const iconCdn = (): string => {
@@ -90,6 +90,58 @@ const waitForController = (timeoutMs: number) =>
     });
   });
 
+// The catalog holds thousands of logos, so none of them is added to the editor
+// up front. The picker shows a short starter list plus the logos already used
+// in the saved diagram, and the rest is added by search (see searchSaas).
+const STARTER_SLUGS = [
+  'docker', 'nextcloud', 'grafana', 'postgresql', 'traefik', 'portainer', 'gitea',
+  'jellyfin', 'vaultwarden', 'home-assistant', 'proxmox', 'synology', 'unifi',
+  'pfsense', 'wireguard', 'tailscale', 'cloudflare', 'github', 'nginx', 'redis'
+];
+
+const usedSaasIds = (): string[] => {
+  try {
+    const data = JSON.parse(localStorage.getItem('fossflow-last-opened-data') || '{}');
+    return (data.items || [])
+      .map((i: any) => (typeof i.icon === 'string' ? i.icon : i.icon?.id))
+      .filter((id: any) => typeof id === 'string' && id.startsWith('saas-'));
+  } catch {
+    return [];
+  }
+};
+
+const withStarters = (pack: { id: string; name: string; catalog: any[] }) => {
+  const wanted = new Set([...STARTER_SLUGS.map((s) => `saas-${s}`), ...usedSaasIds()]);
+  return { ...pack, icons: pack.catalog.filter((i) => wanted.has(i.id)) };
+};
+
+const searchTokens = (q: string): string[] =>
+  q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+
+export const searchCatalog = (catalog: any[], query: string, limit = 40): any[] => {
+  const tokens = searchTokens(query);
+  if (!tokens.length) return [];
+  const scored: Array<[number, any]> = [];
+  for (const icon of catalog) {
+    const hay = searchTokens(icon.name).join(' ');
+    let score = 0;
+    for (const t of tokens) {
+      if (hay === t) score += 20;
+      else if (hay.startsWith(t)) score += 10;
+      else if (hay.includes(t)) score += 5;
+      else {
+        score = -1;
+        break;
+      }
+    }
+    if (score > 0) scored.push([score, icon]);
+  }
+  return scored
+    .sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name))
+    .slice(0, limit)
+    .map(([, i]) => i);
+};
+
 const loadSaasPack = async (): Promise<any> => {
   const base = `${process.env.PUBLIC_URL || ''}/icon-packs/saas/`.replace(/\/\//g, '/');
   const mk = (id: string, name: string, file: string) => ({
@@ -104,11 +156,11 @@ const loadSaasPack = async (): Promise<any> => {
   const staticRes = await fetch(`${base}index.json`).catch(() => null);
   if (staticRes?.ok && (staticRes.headers.get('content-type') || '').includes('json')) {
     const data = await staticRes.json();
-    return {
+    return withStarters({
       id: 'saas',
       name: data.name,
-      icons: data.icons.map((i: any) => mk(i.id, i.name, i.file))
-    };
+      catalog: data.icons.map((i: any) => mk(i.id, i.name, i.file))
+    });
   }
 
   if (!('serviceWorker' in navigator)) {
@@ -143,11 +195,11 @@ const loadSaasPack = async (): Promise<any> => {
   });
   const slugs: string[] = tree.svg.map((f: string) => f.replace(/\.svg$/, ''));
   const known = new Set(slugs);
-  const icons = slugs
+  const catalog = slugs
     .filter((s) => !(/-(light|dark)$/.test(s) && known.has(s.replace(/-(light|dark)$/, ''))))
     .sort()
     .map((s) => mk(`saas-${s}`, prettyName(s), `${s}.svg`));
-  return { id: 'saas', name: 'SaaS and self-hosted logos', icons };
+  return withStarters({ id: 'saas', name: 'SaaS and self-hosted logos', catalog });
 };
 
 // Dynamic pack loader
@@ -195,6 +247,13 @@ export const useIconPackManager = (coreIcons: any[]) => {
   });
 
   const [loadedIcons, setLoadedIcons] = useState<any[]>(coreIcons);
+  // Logos of the SaaS catalog that were added to the editor (starters, search
+  // results), and the whole catalog they are searched in.
+  const enabledPacksRef = useRef<IconPackName[]>(enabledPacks);
+  enabledPacksRef.current = enabledPacks;
+  const saasShown = useRef(new Map<string, any>());
+  const saasCatalog = useRef<any[]>([]);
+
   const [loadedPackData, setLoadedPackData] = useState<Record<IconPackName, any>>({} as Record<IconPackName, any>);
 
   // Load a specific pack
@@ -214,6 +273,10 @@ export const useIconPackManager = (coreIcons: any[]) => {
       const pack = await loadIconPack(packName);
       const flattenedIcons =
         packName === 'saas' ? pack.icons : flattenCollections([pack]);
+      if (packName === 'saas') {
+        saasCatalog.current = pack.catalog;
+        pack.icons.forEach((i: any) => saasShown.current.set(i.id, i));
+      }
 
       // Store the loaded pack data
       setLoadedPackData(prev => ({
@@ -228,7 +291,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
           ...prev[packName],
           loaded: true,
           loading: false,
-          iconCount: flattenedIcons.length,
+          iconCount: packName === 'saas' ? pack.catalog.length : flattenedIcons.length,
           error: null
         }
       }));
@@ -274,7 +337,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
         if (loadedPackData[pack]) {
           newIcons.push(
             pack === 'saas'
-              ? loadedPackData[pack].icons
+              ? Array.from(saasShown.current.values())
               : flattenCollections([loadedPackData[pack]])
           );
         }
@@ -336,6 +399,31 @@ export const useIconPackManager = (coreIcons: any[]) => {
     }
   }, [packInfo, enabledPacks, loadPack]);
 
+  // Adds the catalog logos that match a search to the editor, so that only
+  // what is looked for is ever listed or downloaded.
+  const ensureSaasIcons = useCallback(async (query: string): Promise<any[]> => {
+    if (!enabledPacksRef.current.includes('saas')) return [];
+    const hits = searchCatalog(saasCatalog.current, query);
+    const fresh = hits.filter((i) => !saasShown.current.has(i.id));
+    if (fresh.length) {
+      fresh.forEach((i) => saasShown.current.set(i.id, i));
+      setLoadedIcons((prev) => [...prev, ...fresh]);
+    }
+    return hits;
+  }, []);
+
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>();
+  const onSearch = useCallback(
+    (query: string) => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+      if (query.trim().length < 2) return;
+      searchTimer.current = setTimeout(() => {
+        ensureSaasIcons(query);
+      }, 250);
+    },
+    [ensureSaasIcons]
+  );
+
   const isPackEnabled = useCallback((packName: IconPackName) => enabledPacks.includes(packName), [enabledPacks]);
 
   // Initialize: Load enabled packs or all packs depending on lazy loading setting
@@ -365,6 +453,8 @@ export const useIconPackManager = (coreIcons: any[]) => {
       togglePack,
       toggleLazyLoading,
       loadAllPacks,
+      ensureSaasIcons,
+      onSearch,
       loadPacksForDiagram,
       isPackEnabled
     };
@@ -376,6 +466,8 @@ export const useIconPackManager = (coreIcons: any[]) => {
     togglePack,
     toggleLazyLoading,
     loadAllPacks,
+    ensureSaasIcons,
+    onSearch,
     loadPacksForDiagram,
     isPackEnabled
   ]);

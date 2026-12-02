@@ -14,7 +14,7 @@ export const useIconFiltering = () => {
 
     // Escape special regex characters to treat filter as literal string
     const escapedFilter = filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escapedFilter, 'gi');
+    const regex = new RegExp(escapedFilter, 'i');
 
     return icons.filter((icon: Icon) => {
       if (!filter) {

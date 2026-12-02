@@ -217,6 +217,9 @@ export interface IconPackManagerProps {
   }>;
   enabledPacks: string[];
   onTogglePack: (packName: string, enabled: boolean) => void;
+  // Called with the text typed in the icon search box, so that large packs can
+  // add only the icons that match.
+  onSearch?: (query: string) => void;
 }
 
 export interface IsoflowProps {

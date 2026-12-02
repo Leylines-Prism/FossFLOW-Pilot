@@ -23,6 +23,7 @@ export const IconSelectionControls = () => {
   const iconCategoriesState = useUiStateStore((state) => state.iconCategoriesState);
   const modelActions = useModelStore((state) => state.actions);
   const currentIcons = useModelStore((state) => state.icons);
+  const iconPackManager = useUiStateStore((state) => state.iconPackManager);
   const { setFilter, filteredIcons, filter } = useIconFiltering();
   const { iconCategories } = useIconCategories();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -206,7 +207,13 @@ export const IconSelectionControls = () => {
           </MUIIconButton>
           <Stack spacing={2}>
             <Box sx={{ marginTop: '8px' }}>
-              <Searchbox value={filter} onChange={setFilter} />
+              <Searchbox
+                value={filter}
+                onChange={(value) => {
+                  setFilter(value);
+                  iconPackManager?.onSearch?.(value);
+                }}
+              />
             </Box>
           </Stack>
         </Section>
