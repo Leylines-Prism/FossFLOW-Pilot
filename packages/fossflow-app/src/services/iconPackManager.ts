@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { flattenCollections } from '@isoflow/isopacks/dist/utils';
 
 // Available icon packs (excluding core isoflow which is always loaded)
-export const PACK_NAMES = ['aws', 'gcp', 'azure', 'kubernetes', 'saas', 'network'] as const;
+export const PACK_NAMES = ['aws', 'gcp', 'azure', 'kubernetes', 'saas'] as const;
 export type IconPackName = (typeof PACK_NAMES)[number];
 
 export interface IconPackInfo {
@@ -31,8 +31,7 @@ const PACK_METADATA: Record<IconPackName, string> = {
   gcp: 'Google Cloud Icons',
   azure: 'Azure Icons',
   kubernetes: 'Kubernetes Icons',
-  saas: 'SaaS and self-hosted logos',
-  network: 'Network (LAN) elements'
+  saas: 'SaaS and self-hosted logos'
 };
 
 // Load preferences from localStorage
@@ -65,6 +64,9 @@ export const saveEnabledPacks = (packs: IconPackName[]): void => {
 //     each logo on its isometric slab the first time it is displayed, so only
 //     the logos in use are downloaded.
 const DEFAULT_ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons';
+// Slabs are drawn inside a 400x300 canvas; this makes them about as large as
+// the built-in Isoflow icons.
+const SLAB_SCALE = 1.5;
 const ICON_CDN_KEY = 'fossflow-icon-cdn';
 
 const iconCdn = (): string => {
@@ -88,26 +90,6 @@ const waitForController = (timeoutMs: number) =>
     });
   });
 
-// Network (LAN) devices: original isometric artwork shipped with the app,
-// drawn by scripts/build-network-pack.mjs.
-const loadNetworkPack = async (): Promise<any> => {
-  const base = `${process.env.PUBLIC_URL || ''}/icon-packs/network/`.replace(/\/\//g, '/');
-  const res = await fetch(`${base}index.json`);
-  if (!res.ok) throw new Error('The network pack is missing.');
-  const data = await res.json();
-  return {
-    id: 'network',
-    name: data.name,
-    icons: data.icons.map((i: any) => ({
-      id: i.id,
-      name: i.name,
-      url: `${base}${i.file}`,
-      collection: 'network',
-      isIsometric: true
-    }))
-  };
-};
-
 const loadSaasPack = async (): Promise<any> => {
   const base = `${process.env.PUBLIC_URL || ''}/icon-packs/saas/`.replace(/\/\//g, '/');
   const mk = (id: string, name: string, file: string) => ({
@@ -115,7 +97,8 @@ const loadSaasPack = async (): Promise<any> => {
     name,
     url: `${base}${file}`,
     collection: 'saas',
-    isIsometric: true
+    isIsometric: true,
+    scale: SLAB_SCALE
   });
 
   const staticRes = await fetch(`${base}index.json`).catch(() => null);
@@ -180,8 +163,6 @@ export const loadIconPack = async (packName: IconPackName): Promise<any> => {
       return (await import('@isoflow/isopacks/dist/kubernetes')).default;
     case 'saas':
       return loadSaasPack();
-    case 'network':
-      return loadNetworkPack();
     default:
       throw new Error(`Unknown icon pack: ${packName}`);
   }
@@ -232,7 +213,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
     try {
       const pack = await loadIconPack(packName);
       const flattenedIcons =
-        (packName === 'saas' || packName === 'network') ? pack.icons : flattenCollections([pack]);
+        packName === 'saas' ? pack.icons : flattenCollections([pack]);
 
       // Store the loaded pack data
       setLoadedPackData(prev => ({
@@ -292,7 +273,7 @@ export const useIconPackManager = (coreIcons: any[]) => {
       for (const pack of newEnabledPacks) {
         if (loadedPackData[pack]) {
           newIcons.push(
-            (pack === 'saas' || pack === 'network')
+            pack === 'saas'
               ? loadedPackData[pack].icons
               : flattenCollections([loadedPackData[pack]])
           );

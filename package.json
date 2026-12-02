@@ -22,8 +22,7 @@
     "docker:run": "docker compose -f compose.dev.yml up",
     "update-version": "node scripts/update-version.js",
     "semantic-release": "semantic-release",
-    "build:saas-pack": "node scripts/build-saas-pack.mjs",
-    "build:network-pack": "node scripts/build-network-pack.mjs"
+    "build:saas-pack": "node scripts/build-saas-pack.mjs"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",
