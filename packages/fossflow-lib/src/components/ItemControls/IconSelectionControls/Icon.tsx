@@ -34,6 +34,8 @@ export const Icon = ({ icon, onClick, onMouseDown, onDoubleClick }: Props) => {
             draggable={false}
             src={icon.url}
             alt={`Icon ${icon.name}`}
+            loading="lazy"
+            decoding="async"
             sx={{ width: SIZE, height: SIZE }}
           />
           {icon.isIsometric === false && (
