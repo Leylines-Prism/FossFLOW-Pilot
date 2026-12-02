@@ -26,3 +26,18 @@ test('tags and partial words match', () => {
 test('no match gives nothing', () => {
   assert.deepEqual(matchLogos(cat, 'zzzz'), []);
 });
+
+test('readLocalImage reads images and refuses other files', async () => {
+  const { mkdtemp, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { readLocalImage, listLocalImages } = await import('./logos.js');
+  const dir = await mkdtemp(join(tmpdir(), 'fossflow-'));
+  await writeFile(join(dir, 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  await writeFile(join(dir, 'b.txt'), 'secret');
+  await writeFile(join(dir, 'c.png'), '<svg></svg>');
+  assert.match(await readLocalImage(join(dir, 'a.svg')), /^data:image\/svg\+xml;base64,/);
+  await assert.rejects(readLocalImage(join(dir, 'b.txt')));
+  await assert.rejects(readLocalImage(join(dir, 'c.png')));
+  assert.deepEqual((await listLocalImages(dir)).map((f) => f.split(/[\\/]/).pop()), ['a.svg', 'c.png']);
+});

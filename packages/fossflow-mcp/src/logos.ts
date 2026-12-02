@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { extname, join, basename } from 'node:path';
 
 // Two public logo catalogs are searched by name, in this order:
 //  - Homarr dashboard-icons (Apache-2.0)
@@ -121,3 +123,37 @@ export const fetchImage = async (url: string, trusted = false): Promise<string> 
 };
 
 export const logoSlug = (e: LogoEntry) => `${e.source}-${e.slug}`;
+
+const LOCAL_TYPES: Record<string, string> = {
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif'
+};
+
+// Reads one image file from the machine running the MCP server and returns it
+// as a data URL. Only image extensions are accepted, and the content is checked.
+export const readLocalImage = async (file: string): Promise<string> => {
+  const type = LOCAL_TYPES[extname(file).toLowerCase()];
+  if (!type) throw new Error('Only .svg, .png, .webp, .jpg and .gif files can be imported.');
+  const info = await stat(file);
+  if (!info.isFile()) throw new Error('The path is not a file.');
+  if (info.size > MAX_BYTES) throw new Error(`${basename(file)} is too large (limit 600 KB).`);
+  const buf = await readFile(file);
+  const head = buf.subarray(0, 300).toString('utf8').toLowerCase();
+  const isSvg = head.includes('<svg');
+  if (type === 'image/svg+xml' && !isSvg) throw new Error(`${basename(file)} is not an SVG file.`);
+  if (type !== 'image/svg+xml' && isSvg) throw new Error(`${basename(file)} does not match its extension.`);
+  return `data:${type};base64,${buf.toString('base64')}`;
+};
+
+// Lists the importable image files of a folder (not recursive), sorted by name.
+export const listLocalImages = async (dir: string): Promise<string[]> => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && LOCAL_TYPES[extname(e.name).toLowerCase()])
+    .map((e) => join(dir, e.name))
+    .sort();
+};

@@ -3,7 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { Relay } from './relay.js';
-import { fetchImage, loadCatalog, matchLogos } from './logos.js';
+import { basename, extname } from 'node:path';
+import { fetchImage, listLocalImages, loadCatalog, matchLogos, readLocalImage } from './logos.js';
 
 const port = Number(process.env.FOSSFLOW_MCP_PORT || 3333);
 const appUrl = process.env.FOSSFLOW_APP_URL || 'http://localhost:3000';
@@ -112,18 +113,19 @@ server.registerTool(
   'import_logo',
   {
     description:
-      'Adds a brand or product logo to the editor, like the Import Icons button, then returns the icon id to use in add_items. The logo is looked up by name in the public Homarr dashboard-icons and selfh.st catalogs, or downloaded from an https url you give (SVG, PNG, WebP or JPEG, 600 KB max). The catalogs only hold open source and self-hosted apps. For any cloud or SaaS product (or when no logo matches), search the web for its official logo, preferably an SVG from the vendor brand or press page, and pass that image address as url. Last resort when no image address can be found: pass the product website as domain to import its icon (low resolution). view "iso" treats it as an isometric 3D icon, "flat" (default) keeps the logo flat, as for logos and UI elements.',
+      'Adds a brand or product logo to the editor, like the Import Icons button, then returns the icon id to use in add_items. The logo is looked up by name in the public Homarr dashboard-icons and selfh.st catalogs, or read from a local image file (path, on the machine running this server) or downloaded from an https url you give (SVG, PNG, WebP or JPEG, 600 KB max). The catalogs only hold open source and self-hosted apps. For any cloud or SaaS product (or when no logo matches), search the web for its official logo, preferably an SVG from the vendor brand or press page, and pass that image address as url. Last resort when no image address can be found: pass the product website as domain to import its icon (low resolution). view "iso" treats it as an isometric 3D icon, "flat" (default) keeps the logo flat, as for logos and UI elements.',
     inputSchema: {
       name: z.string().min(1).max(80),
       view: z.enum(['iso', 'flat']).optional(),
       url: z.string().url().optional(),
+      path: z.string().min(1).optional(),
       domain: z
         .string()
         .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i)
         .optional()
     }
   },
-  async ({ name, view, url, domain }) => {
+  async ({ name, view, url, path, domain }) => {
     try {
       const mode = view === 'iso' ? 'iso' : 'flat';
       let dataUrl: string;
@@ -132,7 +134,12 @@ server.registerTool(
       let source = 'url';
       let sourceUrl = url || '';
       let others: string[] = [];
-      if (url || domain) {
+      if (path) {
+        dataUrl = await readLocalImage(path);
+        slug = `file-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+        source = 'file';
+        sourceUrl = path;
+      } else if (url || domain) {
         dataUrl = await fetchImage(
           url || `https://www.google.com/s2/favicons?domain=${domain}&sz=256`,
           !url
@@ -162,6 +169,44 @@ server.registerTool(
         isometric: mode === 'iso'
       });
       return text({ ...result, view: mode, source, sourceUrl, otherMatches: others });
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.registerTool(
+  'import_folder',
+  {
+    description:
+      'Imports every image file (.svg, .png, .webp, .jpg, .gif, 600 KB max each) found directly in a local folder on the machine running this server, as icons named after their file names. Use it when the user points to a folder of icons. view "iso" treats them as isometric 3D icons, "flat" (default) keeps them flat. Returns the icon ids to use in add_items, and the files that were skipped.',
+    inputSchema: {
+      path: z.string().min(1),
+      view: z.enum(['iso', 'flat']).optional()
+    }
+  },
+  async ({ path, view }) => {
+    try {
+      const mode = view === 'iso' ? 'iso' : 'flat';
+      const files = await listLocalImages(path);
+      if (!files.length) throw new Error('No image files found in this folder.');
+      const imported: unknown[] = [];
+      const skipped: string[] = [];
+      for (const file of files) {
+        const label = basename(file, extname(file));
+        try {
+          const result: any = await relay.call('import_icon', {
+            id: `imported-file-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${mode}`,
+            name: mode === 'flat' ? `${label} (flat)` : label,
+            dataUrl: await readLocalImage(file),
+            isometric: mode === 'iso'
+          });
+          imported.push(result);
+        } catch (e) {
+          skipped.push(`${basename(file)}: ${(e as Error).message}`);
+        }
+      }
+      return text({ view: mode, imported, skipped });
     } catch (e) {
       return fail(e);
     }
