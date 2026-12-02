@@ -130,6 +130,7 @@ server.registerTool(
       let slug: string;
       let label = name;
       let source = 'url';
+      let sourceUrl = url || '';
       let others: string[] = [];
       if (url || domain) {
         dataUrl = await fetchImage(
@@ -138,6 +139,7 @@ server.registerTool(
         );
         slug = `${url ? 'url' : 'domain'}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
         source = url ? 'url' : 'favicon';
+        sourceUrl = url || `https://www.google.com/s2/favicons?domain=${domain}`;
       } else {
         const matches = matchLogos(await loadCatalog(), name);
         if (!matches.length) {
@@ -150,6 +152,7 @@ server.registerTool(
         slug = `${best.source}-${best.slug}`;
         label = best.name;
         source = best.source;
+        sourceUrl = best.url;
         others = matches.slice(1).map((m) => m.name);
       }
       const result: any = await relay.call('import_icon', {
@@ -158,7 +161,7 @@ server.registerTool(
         dataUrl,
         isometric: mode === 'iso'
       });
-      return text({ ...result, view: mode, source, otherMatches: others });
+      return text({ ...result, view: mode, source, sourceUrl, otherMatches: others });
     } catch (e) {
       return fail(e);
     }
