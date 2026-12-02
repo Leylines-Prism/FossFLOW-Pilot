@@ -192,7 +192,13 @@ const loadSaasPack = async (): Promise<any> => {
       { scope: appBase }
     );
   }
-  await navigator.serviceWorker.ready;
+  const ready = await Promise.race([
+    navigator.serviceWorker.ready.then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000))
+  ]);
+  if (!ready) {
+    throw new Error('The logo worker did not become ready. Reload the page and try again.');
+  }
   if (!(await waitForController(4000))) {
     throw new Error('The logo worker did not start. Reload the page and try again.');
   }
