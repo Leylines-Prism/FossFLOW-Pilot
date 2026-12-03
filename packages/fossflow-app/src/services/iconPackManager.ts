@@ -46,7 +46,12 @@ export const loadEnabledPacks = (): IconPackName[] => {
   const stored = localStorage.getItem(ENABLED_PACKS_KEY);
   if (!stored) return [];
   try {
-    return JSON.parse(stored) as IconPackName[];
+    // Ignore pack names that no longer exist (for example from an older build)
+    const known = Object.keys(PACK_METADATA);
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed)
+      ? (parsed.filter((name) => known.includes(name)) as IconPackName[])
+      : [];
   } catch {
     return [];
   }
